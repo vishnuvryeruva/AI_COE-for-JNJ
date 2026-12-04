@@ -3,9 +3,11 @@ const msal = require('@azure/msal-node');
 const config = require('../config');
 const db = require('../db');
 
-// Delegated permissions: only the signed-in user's mailbox is accessed.
-// Mail.Send supports the existing explicit review/approve action.
+// Delegated scopes for interactive sign-in (who may use the app).
+// When AZURE_SHARED_MAILBOX is set, mail Graph calls use an app-only token
+// with https://graph.microsoft.com/.default (Mail.Read / Mail.Send application).
 const SCOPES = ['openid', 'profile', 'User.Read', 'Mail.Read', 'Mail.Send', 'offline_access'];
+const APP_MAIL_SCOPES = ['https://graph.microsoft.com/.default'];
 const SESSION_MAX_AGE = 8 * 60 * 60 * 1000;
 const FLOW_MAX_AGE = 10 * 60 * 1000;
 const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -149,6 +151,24 @@ async function getAccessTokenForSession(session) {
     }
   });
 }
+
+/** App-only token for shared-mailbox Graph calls (application Mail.Read / Mail.Send). */
+async function getAppOnlyAccessToken() {
+  if (!isConfigured() || !config.azure.sharedMailbox) return null;
+  const result = await client().acquireTokenByClientCredential({ scopes: APP_MAIL_SCOPES });
+  return result?.accessToken || null;
+}
+
+/**
+ * Token used for Inbox search / read / send.
+ * Shared mailbox → application token; otherwise delegated token for the session.
+ * Callers must still require a signed-in (non-guest) session before calling this.
+ */
+async function getMailAccessToken(session) {
+  if (!session || isGuestSession(session) || !isConfigured()) return null;
+  if (config.azure.sharedMailbox) return getAppOnlyAccessToken();
+  return getAccessTokenForSession(session);
+}
 function cookieOptions(req, { flow = false, clear = false, guest = false } = {}) {
   const options = {
     httpOnly: true,
@@ -162,7 +182,8 @@ function cookieOptions(req, { flow = false, clear = false, guest = false } = {})
 }
 
 module.exports = {
-  isConfigured, configurationIssues, hasSafeCookieSecret, isGuestSession, SCOPES, SESSION_MAX_AGE, FLOW_MAX_AGE,
-  getLoginUrl, handleCallback, getAccessTokenForSession,
+  isConfigured, configurationIssues, hasSafeCookieSecret, isGuestSession, SCOPES, APP_MAIL_SCOPES,
+  SESSION_MAX_AGE, FLOW_MAX_AGE,
+  getLoginUrl, handleCallback, getAccessTokenForSession, getAppOnlyAccessToken, getMailAccessToken,
   newSessionId, newState, newLoginTransaction, validTransaction, validateIdentity, cookieOptions,
 };

@@ -147,6 +147,24 @@ test('message identifiers are encoded as one Graph path segment', async (t) => {
   assert.equal(new URL(requestedUrl).pathname, '/v1.0/me/messages/a%2Fb%2B%3F%3D%23');
 });
 
+test('shared mailbox mode uses /users/{mailbox} instead of /me', async (t) => {
+  const config = require('../config');
+  const previous = config.azure.sharedMailbox;
+  config.azure.sharedMailbox = 'BAIP-JNJ-CX-MT-DEV@its.jnj.com';
+  t.after(() => { config.azure.sharedMailbox = previous; });
+
+  let requestedUrl;
+  t.mock.method(global, 'fetch', async (url) => {
+    requestedUrl = url;
+    return graphPage([message('a', { body: { contentType: 'text', content: 'Sales order 4500123456' } })]);
+  });
+  const { mailRoot, searchInbox: search } = require('./graph');
+  assert.equal(mailRoot(), '/users/BAIP-JNJ-CX-MT-DEV%40its.jnj.com');
+  const result = await search('token', 'find sales orders', { now: NOW });
+  assert.equal(new URL(requestedUrl).pathname, '/v1.0/users/BAIP-JNJ-CX-MT-DEV%40its.jnj.com/mailFolders/inbox/messages');
+  assert.match(result.scope, /Shared mailbox BAIP-JNJ-CX-MT-DEV@its.jnj.com/);
+});
+
 function fakeResponse() {
   return { statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
 }

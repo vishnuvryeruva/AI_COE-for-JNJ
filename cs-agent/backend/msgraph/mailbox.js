@@ -22,7 +22,7 @@ function createSearchHandler({ isConfigured, tokenFor, searchInbox }) {
         return res.status(401).json({ code: 'OUTLOOK_SIGN_IN_REQUIRED', error: 'Your Outlook connection expired. Reconnect Outlook and try again.' });
       }
       if (error instanceof GraphError && error.status === 403) {
-        return res.status(403).json({ code: 'MAILBOX_ACCESS_DENIED', error: 'Outlook denied mailbox access. Ask your administrator to grant the application delegated Mail.Read permission, then reconnect Outlook.' });
+        return res.status(403).json({ code: 'MAILBOX_ACCESS_DENIED', error: 'Outlook denied mailbox access. Ask your administrator to grant Graph mail permission (delegated Mail.Read, or application Mail.Read on the shared mailbox), then reconnect Outlook.' });
       }
       if (error instanceof GraphError && error.status === 429) {
         return res.status(429).json({ code: 'MAILBOX_UNAVAILABLE', error: 'Outlook is limiting requests. Wait a moment, then search again.' });

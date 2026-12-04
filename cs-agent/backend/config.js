@@ -16,8 +16,9 @@ module.exports = {
     ? process.env.NODE_ENV === 'production'
     : process.env.AUTH_REQUIRED !== 'false',
 
-  // Microsoft Graph (delegated). Company access requires these settings; an
-  // explicitly enabled guest demo works without them and cannot access Graph.
+  // Microsoft Graph. Sign-in stays delegated (OIDC). When AZURE_SHARED_MAILBOX
+  // is set, Inbox read/send use application permissions against that mailbox
+  // (/users/{mailbox}/...), not each CSR's personal /me Inbox.
   azure: {
     clientId: process.env.AZURE_CLIENT_ID || '',
     clientSecret: process.env.AZURE_CLIENT_SECRET || '',
@@ -27,11 +28,16 @@ module.exports = {
     redirectUri: process.env.AZURE_REDIRECT_URI || 'http://localhost:8080/api/v1/auth/callback',
     // Where the browser lands after login completes.
     postLoginUri: process.env.AZURE_POST_LOGIN_URI || '/',
+    // J&J IAM shared mailbox for Graph mail access (DEV example below).
+    sharedMailbox: (process.env.AZURE_SHARED_MAILBOX || '').trim(),
+    sharedMailboxOwner: (process.env.AZURE_SHARED_MAILBOX_OWNER || '').trim(),
   },
 
   // Address the CSRs forward to. Also the default CC when we can't identify a
-  // mailing group from the forwarded email.
-  agentMailbox: process.env.AGENT_MAILBOX || 'cs-agent@medtech-ai.jnj.com',
+  // mailing group from the forwarded email. Prefer the shared mailbox when set.
+  agentMailbox: process.env.AGENT_MAILBOX
+    || process.env.AZURE_SHARED_MAILBOX
+    || 'cs-agent@medtech-ai.jnj.com',
 
   // Below this, a draft lands in NEEDS_REVIEW rather than READY.
   // Nothing auto-sends at any confidence — POC 1 is 100% human-approved.

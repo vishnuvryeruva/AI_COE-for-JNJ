@@ -1,11 +1,16 @@
 /**
  * Thin Microsoft Graph REST helpers. Node 20 has global fetch, so no SDK.
- * Everything here is delegated (/me = the signed-in CSR's own mailbox).
+ *
+ * Sign-in identity still uses /me (delegated).
+ * Mail read/send uses either:
+ *   - /me/... when AZURE_SHARED_MAILBOX is unset (local / older own-mailbox mode), or
+ *   - /users/{shared-mailbox}/... when AZURE_SHARED_MAILBOX is set (J&J IAM model).
  */
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const { htmlToText } = require('../email/parser');
 const { parseMailboxQuery, matchMailboxMessage } = require('./mailbox-query');
+const config = require('../config');
 
 class GraphError extends Error {
   constructor(status) {
@@ -13,6 +18,21 @@ class GraphError extends Error {
     this.name = 'GraphError';
     this.status = status;
   }
+}
+
+function sharedMailboxAddress() {
+  return config.azure.sharedMailbox || '';
+}
+
+function usesSharedMailbox() {
+  return Boolean(sharedMailboxAddress());
+}
+
+/** Graph path prefix for mail folders/messages/sendMail. */
+function mailRoot() {
+  const mailbox = sharedMailboxAddress();
+  if (!mailbox) return '/me';
+  return `/users/${encodeURIComponent(mailbox)}`;
 }
 
 function graphUrl(path) {
@@ -50,6 +70,7 @@ async function graphPost(token, path, payload) {
   return res.status === 202 ? {} : res.json().catch(() => ({}));
 }
 
+/** Signed-in user profile (delegated token only). */
 async function getMe(token) {
   const me = await graphGet(token, '/me?$select=displayName,mail,userPrincipalName');
   return { name: me.displayName, email: me.mail || me.userPrincipalName };
@@ -60,7 +81,7 @@ async function listInbox(token, top = 25) {
   const select = 'id,internetMessageId,subject,from,receivedDateTime,bodyPreview,hasAttachments';
   const data = await graphGet(
     token,
-    `/me/mailFolders/inbox/messages?$top=${top}&$select=${select}&$orderby=receivedDateTime desc`
+    `${mailRoot()}/mailFolders/inbox/messages?$top=${top}&$select=${select}&$orderby=receivedDateTime desc`
   );
   return (data.value || []).map(inboxMessage);
 }
@@ -79,7 +100,7 @@ function inboxMessage(m) {
 }
 
 /**
- * Search a bounded set of the signed-in user's Inbox with full message bodies.
+ * Search a bounded set of Inbox messages with full bodies.
  * Dates constrain Graph pagination; sender/category/reference filters are local.
  * See https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0
  */
@@ -96,7 +117,7 @@ async function searchInbox(token, prompt, { now = new Date() } = {}) {
   if (parsed.query.since) dateFilters.push(`receivedDateTime ge ${parsed.query.since}`);
   if (parsed.query.before) dateFilters.push(`receivedDateTime lt ${parsed.query.before}`);
   if (dateFilters.length) params.set('$filter', dateFilters.join(' and '));
-  let next = `/me/mailFolders/inbox/messages?${params}`;
+  let next = `${mailRoot()}/mailFolders/inbox/messages?${params}`;
   let scanned = 0;
   let pages = 0;
   let limited = false;
@@ -125,29 +146,33 @@ async function searchInbox(token, prompt, { now = new Date() } = {}) {
     if (page.value.length > remaining) limited = true;
   }
   limited ||= Boolean(next);
+  const mailboxLabel = usesSharedMailbox()
+    ? `Shared mailbox ${sharedMailboxAddress()}`
+    : 'Signed-in Outlook Inbox';
   return {
     query: parsed.query,
     messages,
     scanned,
     limited,
-    scope: `Signed-in Outlook Inbox: newest ${maxMessages} messages${dateFilters.length ? ' within the requested dates (UTC)' : ''}. Keyword matching in subjects and message bodies; attachment contents are not searched.`,
+    scope: `${mailboxLabel}: newest ${maxMessages} messages${dateFilters.length ? ' within the requested dates (UTC)' : ''}. Keyword matching in subjects and message bodies; attachment contents are not searched.`,
   };
 }
 
 /** Full message, for ingestion. Structured — no MIME parsing needed. */
 async function getMessage(token, id) {
   const select = 'id,internetMessageId,subject,from,toRecipients,ccRecipients,receivedDateTime,body';
-  return graphGet(token, `/me/messages/${encodeURIComponent(id)}?$select=${select}`);
+  return graphGet(token, `${mailRoot()}/messages/${encodeURIComponent(id)}?$select=${select}`);
 }
 
 /**
- * Send a reply. Delegated, so it goes out FROM the signed-in CSR — which is
- * exactly right: the customer gets a reply from a person, not a robot address.
+ * Send a reply from the configured mailbox.
+ * Shared-mailbox mode: message is sent as the shared mailbox (application Mail.Send).
+ * Own-mailbox mode: message is sent as the signed-in CSR (delegated Mail.Send).
  */
 async function sendMail(token, { to, cc = [], subject, body }) {
   const toRecipients = [{ emailAddress: { address: to } }];
   const ccRecipients = cc.map((address) => ({ emailAddress: { address } }));
-  await graphPost(token, '/me/sendMail', {
+  await graphPost(token, `${mailRoot()}/sendMail`, {
     message: {
       subject,
       body: { contentType: 'Text', content: body },
@@ -158,4 +183,14 @@ async function sendMail(token, { to, cc = [], subject, body }) {
   });
 }
 
-module.exports = { getMe, listInbox, searchInbox, getMessage, sendMail, GraphError };
+module.exports = {
+  getMe,
+  listInbox,
+  searchInbox,
+  getMessage,
+  sendMail,
+  GraphError,
+  mailRoot,
+  usesSharedMailbox,
+  sharedMailboxAddress,
+};

@@ -2,6 +2,8 @@
 
 **Prepared:** October 14, 2026
 
+**Scope confirmed:** November 16, 2026 — current POC with user sign-in and delegated access to each user's own Outlook mailbox.
+
 **Requestor:** Vishnu Yeruva, AI COE
 
 **Business sponsor:** Pramod Naik
@@ -15,6 +17,12 @@ Please register **AI4U CS Agent** as a single-tenant web application in J&J’s 
 Employees will select **Sign in with J&J account**, authenticate on Microsoft’s sign-in page using the organization’s existing credentials/MFA, and search their own Outlook Inbox from the application. They can import selected emails, prepare a draft, review it, and explicitly approve sending from their own mailbox. The application never collects J&J passwords.
 
 The code includes Outlook search and draft preparation, app-wide sign-in enforcement, private queues for each signed-in user, and `.msg`/`.eml` upload as an alternative. The updated version has not yet been deployed or validated against J&J’s tenant.
+
+## J&J request sequence
+
+The supplied messages from Arif and Praveen establish two Entra Services requests: **app creation first**, followed by **API permissions/admin consent** after the application exists and the delegated permissions have been configured. Praveen's M365 Application Integration app leads into the same Entra request process.
+
+Use the [submission guide](JNJ-Entra-Registration-Submission-Guide.md) for the copy-ready request text and remaining intake inputs. Confirm the CMDB application ID, formal owners, final display name, approved pilot assignment and exact deployment callback in the live J&J form. For the own-mailbox pilot, confirm which mailbox or IDMS/mail-enabled group identification the consent intake requires.
 
 ## Registration settings
 

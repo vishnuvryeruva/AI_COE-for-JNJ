@@ -36,7 +36,7 @@ const actorFor = (req) => req.authSession?.username || 'csr';
 async function graphTokenFor(req) {
   const session = await sessionFrom(req);
   if (!session || graphAuth.isGuestSession(session)) return null;
-  return graphAuth.getAccessTokenForSession(session);
+  return graphAuth.getMailAccessToken(session);
 }
 
 api.get('/health', (_req, res) => {
@@ -56,7 +56,7 @@ api.post('/auth/logout', wrap(authHandlers.logout));
 api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 api.use(wrap(authHandlers.requireSignIn));
 
-// --- Mailbox (the signed-in CSR's own inbox) ---
+// --- Mailbox (shared mailbox when AZURE_SHARED_MAILBOX is set; else signed-in /me) ---
 
 api.use('/mailbox', (req, res, next) => {
   if (graphAuth.isGuestSession(req.authSession)) {
@@ -80,9 +80,10 @@ api.get('/mailbox/messages', wrap(async (req, res) => {
 api.post('/mailbox/messages/:id/ingest', wrap(async (req, res) => {
   const token = await graphTokenFor(req);
   if (!token) return res.status(401).json({ error: 'Not signed in to Outlook' });
-  const me = await graph.getMe(token);
+  // App-only tokens cannot call /me. Prefer shared mailbox as "self" for addressing rules.
+  const selfAddress = graph.sharedMailboxAddress() || req.authSession?.username || config.agentMailbox;
   const message = await graph.getMessage(token, req.params.id);
-  const { request, deduped } = await ingest.ingestGraphMessage(message, me.email, ownerFor(req));
+  const { request, deduped } = await ingest.ingestGraphMessage(message, selfAddress, ownerFor(req));
   res.status(deduped ? 200 : 201).json({ request, deduped });
 }));
 
@@ -173,15 +174,18 @@ api.post('/requests/:id/approve', wrap(async (req, res) => {
   const recipients = `to=${existing.draft.to}, cc=${(existing.draft.cc || []).join(',') || 'none'}`;
 
   if (token) {
-    // Signed in to Outlook — actually send, delegated (from the CSR).
+    // Shared mailbox: send as that mailbox (application). Otherwise: signed-in CSR (delegated).
     await graph.sendMail(token, {
       to: existing.draft.to,
       cc: existing.draft.cc || [],
       subject: existing.draft.subject,
       body: existing.draft.body,
     });
-    const request = await db.setStatus(req.params.id, 'SENT', 'Sent via Outlook', ownerFor(req));
-    await db.addAudit(req.params.id, actor, 'SENT', `${recipients} — sent via Microsoft Graph`);
+    const via = graph.usesSharedMailbox()
+      ? `shared mailbox ${graph.sharedMailboxAddress()}`
+      : 'signed-in Outlook mailbox';
+    const request = await db.setStatus(req.params.id, 'SENT', `Sent via Outlook (${via})`, ownerFor(req));
+    await db.addAudit(req.params.id, actor, 'SENT', `${recipients} — sent via Microsoft Graph (${via})`);
     return res.json({ ...request, sent: true });
   }
 
