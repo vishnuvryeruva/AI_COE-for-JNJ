@@ -53,6 +53,7 @@ export default function MailboxPanel({ auth, onAuthChange, onIngested, onError, 
   const searchController = useRef<AbortController | null>(null);
   const connected = auth.configured && auth.signedIn && !expired;
   const busy = operation !== null;
+  const sharedMailbox = auth.sharedMailbox || null;
 
   // A mailbox change invalidates results and any in-flight response from the previous account.
   useEffect(() => {
@@ -218,6 +219,11 @@ export default function MailboxPanel({ auth, onAuthChange, onIngested, onError, 
             <span aria-hidden="true" />{connected ? 'Connected' : auth.configured ? 'Not connected' : 'Setup required'}
           </span>
           {connected && <span className="mailbox-username" title={auth.username || undefined}>{auth.username}</span>}
+          {connected && sharedMailbox && (
+            <span className="mailbox-username" title={`Shared mailbox · owner ${auth.sharedMailboxOwner || 'n/a'}`}>
+              {sharedMailbox}
+            </span>
+          )}
           {connected && <button type="button" className="mailbox-text-button" disabled={busy} onClick={() => void signOut()}>{operation === 'logout' ? 'Signing out…' : 'Sign out'}</button>}
         </div>
       </div>
@@ -225,7 +231,11 @@ export default function MailboxPanel({ auth, onAuthChange, onIngested, onError, 
       <div className="mailbox-search-area">
         <div className="mailbox-eyebrow">EMAIL TO SAP WORKFLOW</div>
         <h2 id="mailbox-heading">What should we find in Outlook?</h2>
-        <p className="mailbox-description">Find sales orders and customer requests in your inbox, then prepare replies for review.</p>
+        <p className="mailbox-description">
+          {sharedMailbox
+            ? `Find sales orders and customer requests in the shared mailbox ${sharedMailbox}, then prepare replies for review.`
+            : 'Find sales orders and customer requests in your inbox, then prepare replies for review.'}
+        </p>
 
         <form onSubmit={(event) => void search(event)} className="mailbox-search-form">
           <label htmlFor="mailbox-prompt" className="mailbox-prompt-label">Describe the emails to find</label>
@@ -246,8 +256,12 @@ export default function MailboxPanel({ auth, onAuthChange, onIngested, onError, 
           <div className="mailbox-connect-card">
             <span className="mailbox-connect-icon"><MailIcon /></span>
             <div>
-              <h3>{!auth.configured ? 'Outlook setup required' : expired ? 'Reconnect your Outlook mailbox' : 'Connect your Outlook mailbox'}</h3>
-              <p>{!auth.configured ? 'A workspace administrator needs to configure the Microsoft Outlook connection before inbox search is available.' : 'Sign in with your J&J Microsoft work account to find real emails and prepare draft replies.'}</p>
+              <h3>{!auth.configured ? 'Outlook setup required' : expired ? 'Reconnect to continue' : sharedMailbox ? 'Sign in to search the shared mailbox' : 'Connect your Outlook mailbox'}</h3>
+              <p>{!auth.configured
+                ? 'A workspace administrator needs to configure the Microsoft Outlook connection before inbox search is available.'
+                : sharedMailbox
+                  ? `Sign in with your J&J Microsoft work account. Mail search and send use the shared mailbox ${sharedMailbox}.`
+                  : 'Sign in with your J&J Microsoft work account to find real emails and prepare draft replies.'}</p>
             </div>
             {auth.configured && <a className="mailbox-primary" href={api.authLoginUrl}>Connect Outlook<span aria-hidden="true">↗</span></a>}
           </div>
@@ -255,7 +269,12 @@ export default function MailboxPanel({ auth, onAuthChange, onIngested, onError, 
 
         {error && <div className="mailbox-feedback is-error" role="alert">{error}</div>}
         {notice && <div className="mailbox-feedback" role="status">{notice}</div>}
-        {operation === 'search' && <div className="mailbox-searching" role="status"><span className="mailbox-spinner" aria-hidden="true" />Searching your Outlook inbox for matching requests…</div>}
+        {operation === 'search' && (
+          <div className="mailbox-searching" role="status">
+            <span className="mailbox-spinner" aria-hidden="true" />
+            {sharedMailbox ? `Searching ${sharedMailbox} for matching requests…` : 'Searching your Outlook inbox for matching requests…'}
+          </div>
+        )}
       </div>
 
       {result && (

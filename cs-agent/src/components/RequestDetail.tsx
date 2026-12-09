@@ -9,13 +9,14 @@ import {
 interface Props {
   id: string;
   outlookConnected: boolean;
+  sharedMailbox?: string | null;
   demoMode?: boolean;
   onBack: () => void;
   onChanged: () => void;
   onError: (message: string) => void;
 }
 
-export default function RequestDetail({ id, outlookConnected, demoMode = false, onBack, onChanged, onError }: Props) {
+export default function RequestDetail({ id, outlookConnected, sharedMailbox = null, demoMode = false, onBack, onChanged, onError }: Props) {
   const [request, setRequest] = useState<CsRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [to, setTo] = useState('');
@@ -272,8 +273,9 @@ export default function RequestDetail({ id, outlookConnected, demoMode = false, 
             ) : outlookConnected ? (
               <div className="callout info" style={{ marginTop: 14 }}>
                 <strong>Sends via Outlook</strong>
-                Approve &amp; send delivers this reply through Microsoft Graph, from your own mailbox —
-                To the sender, Cc the group. A copy lands in your Sent Items.
+                {sharedMailbox
+                  ? <>Approve &amp; send delivers this reply through Microsoft Graph from the shared mailbox <code>{sharedMailbox}</code> — To the sender, Cc the group. A copy lands in that mailbox’s Sent Items.</>
+                  : <>Approve &amp; send delivers this reply through Microsoft Graph, from your own mailbox — To the sender, Cc the group. A copy lands in your Sent Items.</>}
               </div>
             ) : (
               <div className="callout warn" style={{ marginTop: 14 }}>

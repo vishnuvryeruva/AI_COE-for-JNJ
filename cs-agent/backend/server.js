@@ -242,6 +242,7 @@ if (require.main === module) {
         console.log(`[server] CS Agent API on :${PORT}`);
         console.log(`[server] AI Core: ${aiCore.isConfigured() ? 'configured' : 'NOT configured — using keyword stub'}`);
         console.log(`[server] Outlook/Graph: ${graphAuth.isConfigured() ? 'configured' : 'NOT configured — Outlook setup required'}`);
+        console.log(`[server] Mail mode: ${config.azure.sharedMailbox ? `shared (${config.azure.sharedMailbox})` : 'delegated (/me)'}`);
         console.log(`[server] Sign-in required: ${config.authRequired}`);
       });
     })

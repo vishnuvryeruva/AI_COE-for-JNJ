@@ -62,6 +62,7 @@ function createAuthHandlers({ auth, db, config }) {
     const session = await sessionFrom(req);
     const guest = guestEnabled() && auth.isGuestSession(session);
     const signedIn = configured && Boolean(session) && !auth.isGuestSession(session);
+    const sharedMailbox = config.azure.sharedMailbox || null;
     res.json({
       configured,
       required: config.authRequired,
@@ -69,6 +70,9 @@ function createAuthHandlers({ auth, db, config }) {
       guestEnabled: guestEnabled(),
       guest,
       username: signedIn || guest ? session.username : null,
+      sharedMailbox,
+      sharedMailboxOwner: config.azure.sharedMailboxOwner || null,
+      mailMode: sharedMailbox ? 'shared' : 'delegated',
       configurationIssues: configured ? [] : auth.configurationIssues(),
     });
   }

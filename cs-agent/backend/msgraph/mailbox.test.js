@@ -1,8 +1,19 @@
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
+const config = require('../config');
 const { parseMailboxQuery, InvalidMailboxQuery, extractOrderNumbers } = require('./mailbox-query');
 const { searchInbox, getMessage, GraphError } = require('./graph');
 const { createSearchHandler } = require('./mailbox');
+
+// Local .env may enable shared-mailbox mode; default graph path tests expect /me.
+const savedSharedMailbox = config.azure.sharedMailbox;
+const savedSharedOwner = config.azure.sharedMailboxOwner;
+config.azure.sharedMailbox = '';
+config.azure.sharedMailboxOwner = '';
+after(() => {
+  config.azure.sharedMailbox = savedSharedMailbox;
+  config.azure.sharedMailboxOwner = savedSharedOwner;
+});
 
 const NOW = new Date('2026-09-30T15:00:00.000Z');
 const message = (id, overrides = {}) => ({
@@ -148,10 +159,8 @@ test('message identifiers are encoded as one Graph path segment', async (t) => {
 });
 
 test('shared mailbox mode uses /users/{mailbox} instead of /me', async (t) => {
-  const config = require('../config');
-  const previous = config.azure.sharedMailbox;
-  config.azure.sharedMailbox = 'BAIP-JNJ-CX-MT-DEV@its.jnj.com';
-  t.after(() => { config.azure.sharedMailbox = previous; });
+  config.azure.sharedMailbox = 'RA-BAIP-JNJ-CX-MT-DEv@its.jnj.com';
+  t.after(() => { config.azure.sharedMailbox = ''; });
 
   let requestedUrl;
   t.mock.method(global, 'fetch', async (url) => {
@@ -159,10 +168,10 @@ test('shared mailbox mode uses /users/{mailbox} instead of /me', async (t) => {
     return graphPage([message('a', { body: { contentType: 'text', content: 'Sales order 4500123456' } })]);
   });
   const { mailRoot, searchInbox: search } = require('./graph');
-  assert.equal(mailRoot(), '/users/BAIP-JNJ-CX-MT-DEV%40its.jnj.com');
+  assert.equal(mailRoot(), '/users/RA-BAIP-JNJ-CX-MT-DEv%40its.jnj.com');
   const result = await search('token', 'find sales orders', { now: NOW });
-  assert.equal(new URL(requestedUrl).pathname, '/v1.0/users/BAIP-JNJ-CX-MT-DEV%40its.jnj.com/mailFolders/inbox/messages');
-  assert.match(result.scope, /Shared mailbox BAIP-JNJ-CX-MT-DEV@its.jnj.com/);
+  assert.equal(new URL(requestedUrl).pathname, '/v1.0/users/RA-BAIP-JNJ-CX-MT-DEv%40its.jnj.com/mailFolders/inbox/messages');
+  assert.match(result.scope, /Shared mailbox RA-BAIP-JNJ-CX-MT-DEv@its.jnj.com/);
 });
 
 function fakeResponse() {

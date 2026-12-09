@@ -55,6 +55,11 @@ export interface AuthStatus {
   guest: boolean;
   guestEnabled: boolean;
   username: string | null;
+  /** Shared mailbox address when IAM app-only mail mode is enabled. */
+  sharedMailbox?: string | null;
+  sharedMailboxOwner?: string | null;
+  /** shared = Graph /users/{mailbox}; delegated = signed-in /me */
+  mailMode?: 'shared' | 'delegated';
 }
 
 export interface InboxMessage {

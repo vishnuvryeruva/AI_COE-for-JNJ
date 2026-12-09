@@ -37,7 +37,7 @@
           <mxGeometry x="360" y="520" width="200" height="50" as="geometry" />
         </mxCell>
 
-        <mxCell id="o365" value="Microsoft 365 / Exchange&#10;Shared mailbox&#10;BAIP-JNJ-CX-MT-DEV@its.jnj.com&#10;Owner: RGanesa6@its.jnj.com" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=0;align=center;" vertex="1" parent="1">
+        <mxCell id="o365" value="Microsoft 365 / Exchange&#10;Shared mailbox&#10;RA-BAIP-JNJ-CX-MT-DEv@its.jnj.com&#10;Owner: RGanesa6@its.jnj.com" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=0;align=center;" vertex="1" parent="1">
           <mxGeometry x="820" y="230" width="240" height="100" as="geometry" />
         </mxCell>
 

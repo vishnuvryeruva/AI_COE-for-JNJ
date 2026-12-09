@@ -7,7 +7,15 @@ const TENANT = '11111111-2222-3333-4444-555555555555';
 const settings = (overrides = {}) => ({
   authRequired: true,
   cookieSecret: 'a'.repeat(64),
-  azure: { clientId: 'client-id', clientSecret: 'secret', tenantId: TENANT, redirectUri: 'https://app.example/api/v1/auth/callback', postLoginUri: '/' },
+  azure: {
+    clientId: 'client-id',
+    clientSecret: 'secret',
+    tenantId: TENANT,
+    redirectUri: 'https://app.example/api/v1/auth/callback',
+    postLoginUri: '/',
+    sharedMailbox: '',
+    sharedMailboxOwner: '',
+  },
   ...overrides,
 });
 function response() {
@@ -33,6 +41,15 @@ function setup({ configured = true, config = settings(), session = null, authOve
     db, config,
   });
 }
+
+test('shared mailbox mode uses identity login scopes and validates mailbox address', () => {
+  assert.deepEqual(auth.loginScopes(settings()), auth.DELEGATED_MAIL_SCOPES);
+  const shared = settings();
+  shared.azure.sharedMailbox = 'RA-BAIP-JNJ-CX-MT-DEv@its.jnj.com';
+  assert.deepEqual(auth.loginScopes(shared), auth.IDENTITY_SCOPES);
+  shared.azure.sharedMailbox = 'not-an-email';
+  assert.match(auth.configurationIssues(shared).join(' '), /AZURE_SHARED_MAILBOX/);
+});
 
 test('Microsoft sign-in requires an explicit company tenant and strong signing secret', () => {
   assert.deepEqual(auth.configurationIssues(settings()), []);
@@ -116,7 +133,18 @@ test('optional local auth still resolves identity for request ownership and cach
 test('status reports required sign-in and configuration without reporting secret values', async () => {
   const res = response();
   await setup({ configured: false }).status({}, res);
-  assert.deepEqual(res.body, { configured: false, required: true, signedIn: false, guestEnabled: false, guest: false, username: null, configurationIssues: ['AZURE_CLIENT_ID'] });
+  assert.deepEqual(res.body, {
+    configured: false,
+    required: true,
+    signedIn: false,
+    guestEnabled: false,
+    guest: false,
+    username: null,
+    sharedMailbox: null,
+    sharedMailboxOwner: null,
+    mailMode: 'delegated',
+    configurationIssues: ['AZURE_CLIENT_ID'],
+  });
   assert.equal(res.headers['Cache-Control'], 'no-store');
 });
 

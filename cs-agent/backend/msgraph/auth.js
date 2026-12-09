@@ -3,14 +3,21 @@ const msal = require('@azure/msal-node');
 const config = require('../config');
 const db = require('../db');
 
-// Delegated scopes for interactive sign-in (who may use the app).
-// When AZURE_SHARED_MAILBOX is set, mail Graph calls use an app-only token
-// with https://graph.microsoft.com/.default (Mail.Read / Mail.Send application).
-const SCOPES = ['openid', 'profile', 'User.Read', 'Mail.Read', 'Mail.Send', 'offline_access'];
+// Own-mailbox mode: delegated mail scopes on the signed-in user.
+// Shared-mailbox mode: sign-in only needs identity scopes; mail uses app-only
+// https://graph.microsoft.com/.default (Application Mail.Read / Mail.Send).
+const DELEGATED_MAIL_SCOPES = ['openid', 'profile', 'User.Read', 'Mail.Read', 'Mail.Send', 'offline_access'];
+const IDENTITY_SCOPES = ['openid', 'profile', 'User.Read', 'offline_access'];
 const APP_MAIL_SCOPES = ['https://graph.microsoft.com/.default'];
+const SCOPES = DELEGATED_MAIL_SCOPES; // exported alias for tests / callers
 const SESSION_MAX_AGE = 8 * 60 * 60 * 1000;
 const FLOW_MAX_AGE = 10 * 60 * 1000;
 const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAILBOX_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function loginScopes(settings = config) {
+  return settings.azure.sharedMailbox ? IDENTITY_SCOPES : DELEGATED_MAIL_SCOPES;
+}
 
 function hasSafeCookieSecret(settings = config) {
   return typeof settings.cookieSecret === 'string' && settings.cookieSecret.length >= 32 &&
@@ -37,6 +44,9 @@ function configurationIssues(settings = config) {
     }
   } catch {
     issues.push('AZURE_REDIRECT_URI');
+  }
+  if (settings.azure.sharedMailbox && !MAILBOX_ADDRESS.test(settings.azure.sharedMailbox)) {
+    issues.push('AZURE_SHARED_MAILBOX (valid email address)');
   }
   return issues;
 }
@@ -98,7 +108,7 @@ function validTransaction(transaction, state, now = Date.now()) {
 }
 async function getLoginUrl(transaction) {
   return client().getAuthCodeUrl({
-    scopes: SCOPES,
+    scopes: loginScopes(),
     redirectUri: config.azure.redirectUri,
     state: transaction.state,
     nonce: transaction.nonce,
@@ -125,7 +135,7 @@ async function handleCallback(code, transaction) {
   return withCache(async () => {
     const result = await client().acquireTokenByCode({
       code,
-      scopes: SCOPES,
+      scopes: loginScopes(),
       redirectUri: config.azure.redirectUri,
       codeVerifier: transaction.codeVerifier,
       state: transaction.state,
@@ -141,7 +151,7 @@ async function getAccessTokenForSession(session) {
       item.tenantId?.toLowerCase() === config.azure.tenantId.toLowerCase());
     if (!account) return null;
     try {
-      const result = await client().acquireTokenSilent({ account, scopes: SCOPES });
+      const result = await client().acquireTokenSilent({ account, scopes: loginScopes() });
       return result.accessToken;
     } catch (error) {
       // Expired/revoked authorization or Conditional Access requires sign-in.
@@ -182,7 +192,8 @@ function cookieOptions(req, { flow = false, clear = false, guest = false } = {})
 }
 
 module.exports = {
-  isConfigured, configurationIssues, hasSafeCookieSecret, isGuestSession, SCOPES, APP_MAIL_SCOPES,
+  isConfigured, configurationIssues, hasSafeCookieSecret, isGuestSession,
+  SCOPES, DELEGATED_MAIL_SCOPES, IDENTITY_SCOPES, APP_MAIL_SCOPES, loginScopes,
   SESSION_MAX_AGE, FLOW_MAX_AGE,
   getLoginUrl, handleCallback, getAccessTokenForSession, getAppOnlyAccessToken, getMailAccessToken,
   newSessionId, newState, newLoginTransaction, validTransaction, validateIdentity, cookieOptions,

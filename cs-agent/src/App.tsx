@@ -32,7 +32,17 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aiCore, setAiCore] = useState<string>('');
-  const [auth, setAuth] = useState<AuthStatus>({ required: true, configured: false, signedIn: false, guest: false, guestEnabled: false, username: null });
+  const [auth, setAuth] = useState<AuthStatus>({
+    required: true,
+    configured: false,
+    signedIn: false,
+    guest: false,
+    guestEnabled: false,
+    username: null,
+    sharedMailbox: null,
+    sharedMailboxOwner: null,
+    mailMode: 'delegated',
+  });
   const [guestBusy, setGuestBusy] = useState(false);
   const [exitBusy, setExitBusy] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
@@ -216,6 +226,7 @@ export default function App() {
             key={selected}
             id={selected}
             outlookConnected={auth.configured && auth.signedIn}
+            sharedMailbox={auth.sharedMailbox || null}
             demoMode={auth.guest}
             onBack={() => setSelected(null)}
             onChanged={() => void refresh()}
@@ -227,7 +238,11 @@ export default function App() {
               <div>
                 <p className="eyebrow">Customer service workspace</p>
                 <h1>Turn email into action.</h1>
-                <p className="workspace-description">{auth.guest ? 'Explore sales orders, invoices, and delivery requests with sample emails or saved Outlook files. Review and approve demo replies.' : 'Find sales orders, invoices, and delivery requests in Outlook. Prepare replies for your team to review.'}</p>
+                <p className="workspace-description">{auth.guest
+                  ? 'Explore sales orders, invoices, and delivery requests with sample emails or saved Outlook files. Review and approve demo replies.'
+                  : auth.sharedMailbox
+                    ? `Find sales orders, invoices, and delivery requests in the shared mailbox ${auth.sharedMailbox}. Prepare replies for your team to review.`
+                    : 'Find sales orders, invoices, and delivery requests in Outlook. Prepare replies for your team to review.'}</p>
               </div>
               <span className="workflow-label">Find <span>→</span> Understand <span>→</span> Review</span>
             </div>
